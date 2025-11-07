@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>北大東ナビチャット - フライト誘導</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fb; }
+        .chat-container { max-width: 500px; }
+        .user-message { background-color: #d1e7ff; color: #1e40af; border-radius: 12px 12px 2px 12px; }
+        .gemini-message { background-color: #ffffff; color: #1f2937; border-radius: 12px 12px 12px 2px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .link-card { background-color: #f0fdf4; border: 1px solid #d1fae5; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+<div id="app" class="chat-container w-full bg-white rounded-xl shadow-2xl p-6">
+    <h1 class="text-2xl font-bold text-center text-indigo-700 mb-6">北大東ナビチャット (第1フェーズ)</h1>
+    <p class="text-sm text-center text-gray-500 mb-6">フライト日程を入力して、スカイスキャナーへ誘導します。</p>
+
+    <!-- チャット表示エリア -->
+    <div id="chatLog" class="h-80 overflow-y-auto space-y-4 p-3 mb-6 bg-gray-50 border border-gray-200 rounded-lg">
+        <!-- 初期メッセージ -->
+        <div class="flex justify-start">
+            <div class="gemini-message p-3 max-w-xs">
+                北大東ナビチャットへようこそ！那覇からの往復フライトの**往路（出発）日**を入力してください（例: 2025/12/10）。
+            </div>
+        </div>
+    </div>
+
+    <!-- 入力フォーム -->
+    <div class="flex space-x-3">
+        <input type="date" id="flightDate" class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500" placeholder="YYYY/MM/DD">
+        <button onclick="searchFlight()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-150 shadow-md">
+            検索
+        </button>
+    </div>
+
+</div>
+
+<script>
+    const chatLog = document.getElementById('chatLog');
+    const flightDateInput = document.getElementById('flightDate');
+
+    // スカイスキャナーの基本URL（那覇 OKA ⇔ 北大東 KTD）
+    const BASE_URL = "https://www.skyscanner.jp/transport/flights/oka/ktd/";
+
+    /**
+     * チャットログにメッセージを追加する
+     * @param {string} text - メッセージ内容
+     * @param {string} type - 'user' または 'gemini'
+     */
+    function addMessage(text, type) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `flex ${type === 'user' ? 'justify-end' : 'justify-start'}`;
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = `${type === 'user' ? 'user-message' : 'gemini-message'} p-3 max-w-xs`;
+        contentDiv.innerHTML = text; // リンクなどを表示するためにinnerHTMLを使用
+        
+        messageDiv.appendChild(contentDiv);
+        chatLog.appendChild(messageDiv);
+        
+        // 最新のメッセージが表示されるようにスクロール
+        chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    /**
+     * ユーザー入力に基づきフライト検索を行い、リンクを生成する
+     */
+    function searchFlight() {
+        const inputDateStr = flightDateInput.value;
+        
+        if (!inputDateStr) {
+            addMessage("日付を入力してください。", 'gemini');
+            return;
+        }
+
+        try {
+            const dateObj = new Date(inputDateStr);
+            
+            // ユーザーメッセージとして日付を表示
+            const formattedDate = new Intl.DateTimeFormat('ja-JP', {
+                year: 'numeric', month: 'long', day: 'numeric'
+            }).format(dateObj);
+            
+            addMessage(`往路: ${formattedDate}`, 'user');
+
+            // URL生成のための日付フォーマット
+            // スカイスキャナーの日付フォーマット (YYMMDD) を使用する
+            const year = String(dateObj.getFullYear()).slice(2);
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            
+            // 往路の日付
+            const outboundDate = year + month + day;
+            
+            // スカイスキャナーのフライト検索URLを組み立てる
+            // 往復検索のため、仮で復路の日付（往路の3日後）を設定
+            const returnDateObj = new Date(dateObj);
+            returnDateObj.setDate(dateObj.getDate() + 3);
+            const returnYear = String(returnDateObj.getFullYear()).slice(2);
+            const returnMonth = String(returnDateObj.getMonth() + 1).padStart(2, '0');
+            const returnDay = String(returnDateObj.getDate()).padStart(2, '0');
+            const inboundDate = returnYear + returnMonth + returnDay;
+
+            // スカイスキャナーのURLフォーマット: /oka/ktd/YYMMDD/YYMMDD/
+            const skyscannerUrl = `${BASE_URL}${outboundDate}/${inboundDate}/?adultsv2=1&cabinclass=economy&ref=home&rtn=1`;
+
+            const linkHtml = `
+                <div class="link-card p-3 rounded-lg mt-2">
+                    <p class="text-sm font-semibold text-green-700 mb-2">那覇 ⇔ 北大東 フライト検索</p>
+                    <p class="text-xs text-gray-700 mb-2">往路: ${formattedDate} / 復路（仮）: ${new Intl.DateTimeFormat('ja-JP', {month: 'long', day: 'numeric'}).format(returnDateObj)}</p>
+                    <a href="${skyscannerUrl}" target="_blank" class="block w-full text-center bg-green-600 hover:bg-green-700 text-white text-sm font-bold py-2 rounded-md transition duration-150">
+                        スカイスキャナーで確認（外部サイト）
+                    </a>
+                </div>
+                <p class="text-xs mt-2 text-gray-600">※リンク先のページで復路の日付を自由に変更できます。</p>
+            `;
+
+            addMessage(`
+                <p class="font-semibold text-indigo-800">承知いたしました。</p>
+                <p>ご希望の日程で那覇 ⇔ 北大東路線のフライトをスカイスキャナーで検索するリンクを生成しました。復路は仮に3日後に設定しています。</p>
+                ${linkHtml}
+            `, 'gemini');
+
+        } catch (e) {
+            addMessage("日付の形式が正しくありません。再度入力してください。", 'gemini');
+            console.error(e);
+        }
+        
+        flightDateInput.value = ''; // 入力欄をクリア
+    }
+</script>
+
+</body>
+</html>
